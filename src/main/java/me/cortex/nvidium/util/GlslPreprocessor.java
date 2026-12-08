@@ -20,6 +20,10 @@ public class GlslPreprocessor {
     private static final Pattern IMPORT_REGEX = Pattern.compile("#import\\s+<(?<namespace>.*):(?<path>.*)>");
     private static final Pattern INCLUDE_REGEX = Pattern.compile("#include\\s+<(?<namespace>.*):(?<path>.*)>");
     private static final Pattern ENDIF_PREPROCESS_REGEX = Pattern.compile("\\s*#endif\\s*");
+    // Since 26.4 the oit includes read their inputs as vulkan subpass inputs, renderpearl transpiles those for opengl
+    //  we compile the glsl directly, so turn them back into the plain texture fetches the opengl backend ends up with
+    private static final Pattern SUBPASS_INPUT_REGEX = Pattern.compile("layout\\s*\\(\\s*input_attachment_index\\s*=\\s*\\d+\\s*\\)\\s*uniform\\s+subpassInput\\b");
+    private static final Pattern SUBPASS_LOAD_REGEX = Pattern.compile("\\bsubpassLoad\\s*\\(\\s*(\\w+)\\s*\\)");
 
     public GlslPreprocessor(ShaderDefines defines) {
         this.defines = defines;
@@ -50,6 +54,11 @@ public class GlslPreprocessor {
             //         (0) : float clamp(float, float, float)
             if (line.equals("    return clamp(-log(max(transmittance, 0.0001)), 0, 4.0);")) {
                 line = "    return clamp(-log(max(transmittance, 0.0001)), 0.0, 4.0);";
+            }
+
+            if (line.contains("subpass")) {
+                line = SUBPASS_INPUT_REGEX.matcher(line).replaceAll("uniform sampler2D");
+                line = SUBPASS_LOAD_REGEX.matcher(line).replaceAll("texelFetch($1, ivec2(gl_FragCoord.xy), 0)");
             }
 
             Matcher matcher = IMPORT_REGEX.matcher(line);

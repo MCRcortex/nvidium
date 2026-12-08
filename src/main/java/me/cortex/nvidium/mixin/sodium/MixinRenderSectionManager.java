@@ -1,5 +1,6 @@
 package me.cortex.nvidium.mixin.sodium;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import me.cortex.nvidium.Nvidium;
 import me.cortex.nvidium.NvidiumWorldRenderer;
 import me.cortex.nvidium.sodiumCompat.*;
@@ -9,6 +10,7 @@ import net.caffeinemc.mods.sodium.client.render.chunk.translucent_sorting.SortBe
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexType;
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugFact;
 import net.minecraft.client.multiplayer.ClientLevel;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,10 +18,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 @Mixin(value = RenderSectionManager.class, remap = false, priority = 1500) // Ensure priority over Iris so it doesn't hijack our ChunkVertexFormat
 public class MixinRenderSectionManager implements INvidiumWorldRendererGetter {
@@ -27,9 +29,17 @@ public class MixinRenderSectionManager implements INvidiumWorldRendererGetter {
     @Unique private NvidiumWorldRenderer renderer;
     @Unique private Viewport viewport;
 
+    @Unique private static boolean warnedAboutBackend;
+
     @Unique
     private static void updateNvidiumIsEnabled() {
-        Nvidium.IS_ENABLED = (!Nvidium.FORCE_DISABLE) && Nvidium.IS_COMPATIBLE && IrisCheck.checkIrisShouldDisable();
+        // The game can also run on vulkan (and since 26.4 can pick it by default), nvidium only works with the opengl backend
+        boolean isOpenGl = "OpenGL".equals(RenderSystem.getDevice().getDeviceInfo().backendName());
+        if (!isOpenGl && !warnedAboutBackend) {
+            warnedAboutBackend = true;
+            Nvidium.LOGGER.warn("Nvidium is disabled since the game is not using the OpenGL graphics API, set Video Settings > Graphics API to \"Prefer OpenGL\" and restart the game to use it");
+        }
+        Nvidium.IS_ENABLED = isOpenGl && (!Nvidium.FORCE_DISABLE) && Nvidium.IS_COMPATIBLE && IrisCheck.checkIrisShouldDisable();
     }
 
     @Inject(method = "<init>", at = @At("TAIL"))
@@ -76,12 +86,18 @@ public class MixinRenderSectionManager implements INvidiumWorldRendererGetter {
     }
 
     @Inject(method = "getDebugStrings", at = @At("HEAD"), cancellable = true)
-    private void redirectDebug(CallbackInfoReturnable<Collection<String>> cir) {
+    private void redirectDebug(boolean verbose, BiConsumer<String, Consumer<DebugFact>> addFact, CallbackInfo ci) {
         if (Nvidium.IS_ENABLED) {
             var debugStrings = new ArrayList<String>();
             renderer.addDebugInfo(debugStrings);
-            cir.setReturnValue(debugStrings);
-            cir.cancel();
+            // The debug screen is made of labelled facts since 26.4
+            for (String line : debugStrings) {
+                int split = line.indexOf(": ");
+                String label = split == -1 ? "Nvidium" : line.substring(0, split);
+                String value = split == -1 ? line : line.substring(split + 2);
+                addFact.accept(label, fact -> fact.value(value));
+            }
+            ci.cancel();
         }
     }
 

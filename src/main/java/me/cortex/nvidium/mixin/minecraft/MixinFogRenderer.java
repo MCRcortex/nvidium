@@ -2,14 +2,13 @@ package me.cortex.nvidium.mixin.minecraft;
 
 import me.cortex.nvidium.Nvidium;
 import net.minecraft.client.renderer.fog.FogRenderer;
-import net.minecraft.util.Mth;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 
 @Mixin(FogRenderer.class)
 public class MixinFogRenderer {
     @ModifyVariable(
-            method = "setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lnet/minecraft/client/renderer/fog/FogData;",
+            method = "setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;Z)Lnet/minecraft/client/renderer/fog/FogData;",
             at = @At(value = "STORE"),
             ordinal = 2
     )
@@ -26,6 +25,6 @@ public class MixinFogRenderer {
             index = 7
     )
     private float clampSkyEnd(float skyEnd) {
-        return Mth.clamp(skyEnd, 2 * 16, 32 * 16);
+        return Math.clamp(skyEnd, 2 * 16f, 32 * 16f);
     }
 }

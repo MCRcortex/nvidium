@@ -4,6 +4,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import me.cortex.nvidium.gl.MinecraftGl;
+import net.caffeinemc.mods.sodium.client.world.LevelRendererExtension;
+import net.minecraft.client.Minecraft;
 import com.mojang.renderpearl.frontend.FrontendRenderPass;
 import me.cortex.nvidium.Nvidium;
 import me.cortex.nvidium.NvidiumWorldRenderer;
@@ -50,30 +53,34 @@ public abstract class MixinSodiumWorldRenderer implements INvidiumWorldRendererG
     }
 
     @Inject(method = "renderLayer", at = @At(value = "HEAD"), cancellable = true)
-    public void renderLayer(ChunkRenderMatrices matrices, TerrainRenderPass pass, double x, double y, double z, FogParameters fogParameters, GpuSampler terrainSampler, RenderPass renderPass, OitStage stage, CallbackInfo ci) {
+    public void renderLayer(ChunkRenderMatrices matrices, TerrainRenderPass pass, double x, double y, double z, FogParameters fogParameters, RenderPass renderPass, OitStage stage, boolean useWaterMask, CallbackInfo ci) {
         if (Nvidium.IS_ENABLED) {
             ci.cancel();
             if (pass == DefaultTerrainRenderPasses.CUTOUT) // Early exit, cutout will be rendered with SOLID
                 return;
 
-            // Invalidate lastProgram to prevent B3D caching bad program
+            // Invalidate lastPipeline so renderpearl rebinds its program and pipeline state after us
             ((GlCommandEncoderAccessor)
                     ((FrontendCommandEncoderAccessor) RenderSystem.getDevice().createCommandEncoder())
                             .nvidium$getBackend())
-                    .nvidium$setLastProgram(null);
+                    .nvidium$setLastPipeline(null);
 
-            GlStateManager._disableScissorTest();
-            GlStateManager._enableCull();
-            GlStateManager._enableDepthTest();
-            GlStateManager._depthFunc(GL33C.GL_GEQUAL); // reverse-Z
-            GlStateManager._colorMask(0, 15);
-            GlStateManager._depthMask(true);
+            GpuSampler terrainSampler = ((LevelRendererExtension) Minecraft.getInstance().levelRenderer).sodium$getTerrainSampler();
+
+            GlStateManager state = MinecraftGl.state();
+            state._disableScissorTest();
+            state._enableCull();
+            state._enableDepthTest();
+            state._disablePolygonOffset();
+            state._depthFunc(GL33C.GL_GEQUAL); // reverse-Z
+            state._colorMask(15); // All colour targets, pipelines mask out the ones they dont use
+            state._depthMask(true);
 
             if (pass == DefaultTerrainRenderPasses.SOLID) {
-                GlStateManager._disableBlend(0);
-                this.getRenderer().renderFrame(pass, viewport, fogParameters, matrices, x, y, z, terrainSampler);
+                state._disableBlend(0);
+                this.getRenderer().renderFrame(pass, (FrontendRenderPass) renderPass, viewport, fogParameters, matrices, x, y, z, terrainSampler, useWaterMask);
             } else if (pass == DefaultTerrainRenderPasses.TRANSLUCENT) {
-                this.getRenderer().renderTranslucent(pass, (FrontendRenderPass) renderPass, terrainSampler, stage);
+                this.getRenderer().renderTranslucent(pass, (FrontendRenderPass) renderPass, terrainSampler, stage, useWaterMask);
             }
         }
     }

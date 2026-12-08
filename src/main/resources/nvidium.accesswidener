@@ -2,3 +2,5 @@ accessWidener v1 official
 
 accessible class com/mojang/renderpearl/backend/opengl/GlDevice
 accessible class com/mojang/renderpearl/backend/opengl/GlCommandEncoder
+accessible class com/mojang/renderpearl/backend/opengl/GlTexture
+accessible class com/mojang/renderpearl/backend/opengl/GlSampler

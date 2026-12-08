@@ -134,3 +134,17 @@ bool useBlockFaceCulling() {
 bool useRGSS() {
     return (flags&2)!=0;
 }
+
+//Terrain fades into the sky texture instead of a flat fog colour
+bool useImprovedFog() {
+    return (flags&4)!=0;
+}
+
+bool useCloudsInFog() {
+    return (flags&8)!=0;
+}
+
+//An entity (e.g. a boat) is masking out water this frame
+bool useWaterMask() {
+    return (flags&16)!=0;
+}

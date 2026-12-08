@@ -74,8 +74,8 @@ public class NvidiumWorldRenderer {
         renderPipeline.reloadShaders();
     }
 
-    public void renderFrame(TerrainRenderPass pass, Viewport viewport, FogParameters fogParameters, ChunkRenderMatrices matrices, double x, double y, double z, GpuSampler terrainSampler) {
-        renderPipeline.renderFrame(pass, viewport, fogParameters, matrices, x, y, z, terrainSampler);
+    public void renderFrame(TerrainRenderPass pass, FrontendRenderPass renderPass, Viewport viewport, FogParameters fogParameters, ChunkRenderMatrices matrices, double x, double y, double z, GpuSampler terrainSampler, boolean hasWaterMask) {
+        renderPipeline.renderFrame(pass, renderPass, viewport, fogParameters, matrices, x, y, z, terrainSampler, hasWaterMask);
 
         while (sectionManager.terrainAreana.getUsedMB() > (max_geometry_memory - 100)) {
             renderPipeline.removeARegion();
@@ -87,8 +87,8 @@ public class NvidiumWorldRenderer {
         }
     }
 
-    public void renderTranslucent(TerrainRenderPass pass, FrontendRenderPass renderPass, GpuSampler terrainSampler, OitStage stage) {
-        this.renderPipeline.renderTranslucent(pass, renderPass, terrainSampler, stage);
+    public void renderTranslucent(TerrainRenderPass pass, FrontendRenderPass renderPass, GpuSampler terrainSampler, OitStage stage, boolean hasWaterMask) {
+        this.renderPipeline.renderTranslucent(pass, renderPass, terrainSampler, stage, hasWaterMask);
     }
 
     public void deleteSection(RenderSection section) {

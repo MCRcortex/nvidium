@@ -10,7 +10,7 @@ import me.cortex.nvidium.gl.buffers.IDeviceMappedBuffer;
 import me.cortex.nvidium.managers.RegionManager;
 import me.cortex.nvidium.managers.RegionVisibilityTracker;
 import me.cortex.nvidium.managers.SectionManager;
-import me.cortex.nvidium.mixin.minecraft.TextureAtlasAccessor;
+import me.cortex.nvidium.gl.MinecraftGl;
 import me.cortex.nvidium.renderers.*;
 import me.cortex.nvidium.util.*;
 import net.caffeinemc.mods.sodium.client.SodiumClientMod;
@@ -200,7 +200,7 @@ public class RenderPipeline {
     //TODO FIXME: regions that where in frustum but are now out of frustum must have the visibility data cleared
     // this is due to funny issue of pain where the section was "visible" last frame cause it didnt get ticked
     //NOTE: can use any of the command list rendering commands to basicly draw X indirects using the same shader, thus allowing for terrain to be rendered very efficently
-    public void renderFrame(TerrainRenderPass pass, Viewport viewport, FogParameters fogParameters, ChunkRenderMatrices crm, double px, double py, double pz, GpuSampler terrainSampler) {
+    public void renderFrame(TerrainRenderPass pass, FrontendRenderPass renderPass, Viewport viewport, FogParameters fogParameters, ChunkRenderMatrices crm, double px, double py, double pz, GpuSampler terrainSampler, boolean hasWaterMask) {
         if (sectionManager.getRegionManager().regionCount() == 0) return;//Dont render anything if there is nothing to render
 
         final int DEBUG_RENDER_LEVEL = 0;//0: no debug, 1: region debug, 2: section debug
@@ -223,15 +223,15 @@ public class RenderPipeline {
         int screenWidth = Minecraft.getInstance().getWindow().getWidth();
         int screenHeight = Minecraft.getInstance().getWindow().getHeight();
 
-        var textureAtlas = (TextureAtlasAccessor) Minecraft.getInstance()
-                .getTextureManager()
-                .getTexture(TextureAtlas.LOCATION_BLOCKS);
+        var textureAtlas = pass.getAtlas();
+        int atlasWidth = textureAtlas.getWidth(0);
+        int atlasHeight = textureAtlas.getHeight(0);
 
         double subTexelPrecision = (1 << GPULimits.getSubTexelPrecisionBits());
         double subTexelOffset = 1.0f / CompactChunkVertex.TEXTURE_MAX_VALUE;
 
-        float subTexelWidth = (float)(subTexelOffset - (((1.0D / textureAtlas.nvidium$getWidth()) / subTexelPrecision)));
-        float subTexelHeight = (float)(subTexelOffset - (((1.0D / textureAtlas.nvidium$getHeight()) / subTexelPrecision)));
+        float subTexelWidth = (float)(subTexelOffset - (((1.0D / atlasWidth) / subTexelPrecision)));
+        float subTexelHeight = (float)(subTexelOffset - (((1.0D / atlasHeight) / subTexelPrecision)));
 
         int visibleRegions = 0;
 
@@ -360,14 +360,22 @@ public class RenderPipeline {
             addr += 4;
             MemoryUtil.memPutFloat(addr, subTexelHeight);
             addr += 4;
-            MemoryUtil.memPutFloat(addr, 1.0f / textureAtlas.nvidium$getWidth());
+            MemoryUtil.memPutFloat(addr, 1.0f / atlasWidth);
             addr += 4;
-            MemoryUtil.memPutFloat(addr, 1.0f / textureAtlas.nvidium$getHeight());
+            MemoryUtil.memPutFloat(addr, 1.0f / atlasHeight);
             addr += 4;
             int flags = 0;
             flags |= SodiumClientMod.options().performance.useBlockFaceCulling?1:0;
             if (Minecraft.getInstance().options.textureFiltering().get() == TextureFilteringMethod.RGSS)
                 flags |= 2;
+            //The game only sets these on the render pass when the respective feature is in use this frame
+            if (MinecraftGl.hasUniform(renderPass, "SkySampler")) {
+                flags |= 4;//Improved fog
+                if (MinecraftGl.hasUniform(renderPass, "CloudsSampler") && MinecraftGl.hasUniform(renderPass, "CloudsDepthSampler"))
+                    flags |= 8;//Clouds in fog
+            }
+            if (hasWaterMask && MinecraftGl.hasUniform(renderPass, "WaterMaskSampler"))
+                flags |= 16;
             MemoryUtil.memPutInt(addr, flags);//Flags
             addr += 4;
             MemoryUtil.memPutShort(addr, (short) visibleRegions);
@@ -409,7 +417,7 @@ public class RenderPipeline {
 
         if (prevRegionCount != 0) {
             glEnable(GL_DEPTH_TEST);
-            terrainRasterizer.raster(pass, prevRegionCount, terrainCommandBuffer.getDeviceAddress(), terrainSampler);
+            terrainRasterizer.raster(pass, renderPass, prevRegionCount, terrainCommandBuffer.getDeviceAddress(), terrainSampler);
             glMemoryBarrier(GL_FRAMEBUFFER_BARRIER_BIT);
         }
 
@@ -468,7 +476,7 @@ public class RenderPipeline {
         //Do temporal rasterization
         if (Nvidium.config.enable_temporal_coherence) {
             glMemoryBarrier(GL_COMMAND_BARRIER_BIT);
-            temporalRasterizer.raster(pass, visibleRegions, temporalCommandBuffer.getDeviceAddress(), terrainSampler);
+            temporalRasterizer.raster(pass, renderPass, visibleRegions, temporalCommandBuffer.getDeviceAddress(), terrainSampler);
         }
 
 
@@ -515,7 +523,7 @@ public class RenderPipeline {
 
     //Translucency is rendered in a very cursed and incorrect way
     // it hijacks the unassigned indirect command dispatch and uses that to dispatch the translucent chunks as well
-    public void renderTranslucent(TerrainRenderPass pass, FrontendRenderPass renderPass, GpuSampler terrainSampler, OitStage stage) {
+    public void renderTranslucent(TerrainRenderPass pass, FrontendRenderPass renderPass, GpuSampler terrainSampler, OitStage stage, boolean hasWaterMask) {
         glEnableClientState(GL_UNIFORM_BUFFER_UNIFIED_NV);
         glEnableClientState(GL_VERTEX_ATTRIB_ARRAY_UNIFIED_NV);
         glEnableClientState(GL_ELEMENT_ARRAY_UNIFIED_NV);
@@ -526,7 +534,7 @@ public class RenderPipeline {
         //Translucency sorting
         {
             glEnable(GL_DEPTH_TEST);
-            translucencyTerrainRasterizer.raster(pass, renderPass, prevRegionCount, translucencyCommandBuffer.getDeviceAddress(), terrainSampler, stage);
+            translucencyTerrainRasterizer.raster(pass, renderPass, prevRegionCount, translucencyCommandBuffer.getDeviceAddress(), terrainSampler, stage, hasWaterMask);
         }
 
         glDisableClientState(GL_UNIFORM_BUFFER_UNIFIED_NV);

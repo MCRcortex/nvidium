@@ -9,7 +9,6 @@
     "minecraft.MixinCamera",
     "minecraft.MixinFogRenderer",
     "minecraft.MixinGlDevice",
-    "minecraft.TextureAtlasAccessor",
     "sodium.MixinChunkBuilderMeshingTask",
     "sodium.MixinChunkBuildOutput",
     "sodium.MixinChunkJobQueue",

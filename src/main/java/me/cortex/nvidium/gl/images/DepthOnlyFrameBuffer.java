@@ -1,11 +1,12 @@
 package me.cortex.nvidium.gl.images;
 
 import com.mojang.renderpearl.backend.opengl.GlConst;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
+import me.cortex.nvidium.gl.MinecraftGl;
 
 import static org.lwjgl.opengl.ARBDirectStateAccess.*;
 import static org.lwjgl.opengl.GL11C.GL_TEXTURE_2D;
 import static org.lwjgl.opengl.GL11C.glDeleteTextures;
+import static org.lwjgl.opengl.GL11C.glViewport;
 import static org.lwjgl.opengl.GL30C.*;
 
 public class DepthOnlyFrameBuffer {
@@ -30,9 +31,9 @@ public class DepthOnlyFrameBuffer {
     }
 
     public void bind(boolean setViewport) {
-        GlStateManager._glBindFramebuffer(GlConst.GL_FRAMEBUFFER, fid);
+        MinecraftGl.state()._glBindFramebuffer(GlConst.GL_FRAMEBUFFER, fid);
         if (setViewport) {
-            GlStateManager._viewport(0, 0, width, height);
+            glViewport(0, 0, width, height);
         }
     }
 
