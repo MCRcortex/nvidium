@@ -56,11 +56,11 @@ public abstract class MixinSodiumWorldRenderer implements INvidiumWorldRendererG
             if (pass == DefaultTerrainRenderPasses.CUTOUT) // Early exit, cutout will be rendered with SOLID
                 return;
 
-            // Invalidate lastProgram to prevent B3D caching bad program
+            // Invalidate lastPipeline to prevent B3D caching bad program
             ((GlCommandEncoderAccessor)
                     ((FrontendCommandEncoderAccessor) RenderSystem.getDevice().createCommandEncoder())
                             .nvidium$getBackend())
-                    .nvidium$setLastProgram(null);
+                    .nvidium$setLastPipeline(null);
 
             GlStateManager._disableScissorTest();
             GlStateManager._enableCull();
